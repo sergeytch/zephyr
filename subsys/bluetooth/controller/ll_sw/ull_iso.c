@@ -1412,14 +1412,39 @@ uint8_t ll_iso_test_end(uint16_t handle, uint32_t *received_cnt,
 }
 
 #if defined(CONFIG_BT_CTLR_ADV_ISO) || defined(CONFIG_BT_CTLR_CONN_ISO)
+/* The ISO TX PDU and link pools are taken from the HCI TX thread and returned
+ * from the controller's receive thread, which can preempt it; mem_acquire() and
+ * mem_release() are not reentrant.
+ */
+static void *iso_tx_pool_acquire(void **pool)
+{
+	unsigned int key;
+	void *mem;
+
+	key = irq_lock();
+	mem = mem_acquire(pool);
+	irq_unlock(key);
+
+	return mem;
+}
+
+static void iso_tx_pool_release(void *mem, void **pool)
+{
+	unsigned int key;
+
+	key = irq_lock();
+	mem_release(mem, pool);
+	irq_unlock(key);
+}
+
 void *ll_iso_tx_mem_acquire(void)
 {
-	return mem_acquire(&mem_iso_tx.free);
+	return iso_tx_pool_acquire(&mem_iso_tx.free);
 }
 
 void ll_iso_tx_mem_release(void *node_tx)
 {
-	mem_release(node_tx, &mem_iso_tx.free);
+	iso_tx_pool_release(node_tx, &mem_iso_tx.free);
 }
 
 int ll_iso_tx_mem_enqueue(uint16_t handle, void *node_tx, void *link)
@@ -1846,7 +1871,7 @@ void ull_iso_datapath_release(struct ll_iso_datapath *dp)
 #if defined(CONFIG_BT_CTLR_ADV_ISO) || defined(CONFIG_BT_CTLR_CONN_ISO)
 void ll_iso_link_tx_release(void *link)
 {
-	mem_release(link, &mem_link_iso_tx.free);
+	iso_tx_pool_release(link, &mem_link_iso_tx.free);
 }
 
 /**
@@ -1927,7 +1952,7 @@ static isoal_status_t ll_iso_pdu_emit(struct node_tx_iso *node_tx,
 {
 	memq_link_t *link;
 
-	link = mem_acquire(&mem_link_iso_tx.free);
+	link = iso_tx_pool_acquire(&mem_link_iso_tx.free);
 	LL_ASSERT_ERR(link);
 
 	if (ll_iso_tx_mem_enqueue(handle, node_tx, link)) {
