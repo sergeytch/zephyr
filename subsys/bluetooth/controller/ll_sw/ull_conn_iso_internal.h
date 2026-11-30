@@ -27,6 +27,7 @@ struct ll_conn_iso_group *ll_conn_iso_group_get_by_id(uint8_t id);
 
 struct ll_conn_iso_stream *ll_conn_iso_stream_acquire(void);
 void ll_conn_iso_stream_release(struct ll_conn_iso_stream *cis);
+void ull_conn_iso_stream_tx_link_reclaim(struct ll_conn_iso_stream *cis);
 uint16_t ll_conn_iso_stream_handle_get(struct ll_conn_iso_stream *cis);
 struct ll_conn_iso_stream *ll_conn_iso_stream_get(uint16_t handle);
 struct ll_conn_iso_stream *ll_iso_stream_connected_get(uint16_t handle);

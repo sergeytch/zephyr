@@ -145,8 +145,30 @@ struct ll_conn_iso_stream *ll_conn_iso_stream_acquire(void)
 	return cis;
 }
 
+/* A CIS whose TX queue was initialized but never flushed (its creation failed
+ * before the CIS became active) still holds the queue's link. Keep that link as
+ * the free link, so that the next queue initialization does not drop it and
+ * fall back to the CIS's own link, which may already be in the free pool.
+ */
+void ull_conn_iso_stream_tx_link_reclaim(struct ll_conn_iso_stream *cis)
+{
+	memq_link_t *link;
+
+	if (!cis->lll.memq_tx.head) {
+		return;
+	}
+
+	link = memq_deinit(&cis->lll.memq_tx.head, &cis->lll.memq_tx.tail);
+	LL_ASSERT_DBG(link);
+	if (link && !cis->lll.link_tx_free) {
+		cis->lll.link_tx_free = link;
+	}
+}
+
 void ll_conn_iso_stream_release(struct ll_conn_iso_stream *cis)
 {
+	ull_conn_iso_stream_tx_link_reclaim(cis);
+
 	cis->cis_id = 0;
 	cis->group = NULL;
 
@@ -677,6 +699,8 @@ static int init_reset(void)
 		cis->cis_id = 0;
 		cis->group  = NULL;
 		cis->lll.link_tx_free = NULL;
+		cis->lll.memq_tx.head = NULL;
+		cis->lll.memq_tx.tail = NULL;
 	}
 
 	conn_accept_timeout = CONN_ACCEPT_TIMEOUT_DEFAULT;

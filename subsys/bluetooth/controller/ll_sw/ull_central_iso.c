@@ -307,6 +307,7 @@ uint8_t ll_cig_parameters_commit(uint8_t cig_id, uint16_t *handles)
 		}
 
 		/* Store TX link, free link and terminate link before transfer */
+		ull_conn_iso_stream_tx_link_reclaim(cis);
 		link_tx_free = cis->lll.link_tx_free;
 		link_tx = cis->lll.link_tx;
 		link_rx_terminate = cis->node_rx_terminate.rx.hdr.link;
@@ -755,6 +756,7 @@ void ll_cis_create(uint16_t cis_handle, uint16_t acl_handle)
 	}
 
 	/* Initialize TX link */
+	ull_conn_iso_stream_tx_link_reclaim(cis);
 	if (!cis->lll.link_tx_free) {
 		cis->lll.link_tx_free = &cis->lll.link_tx;
 	}
