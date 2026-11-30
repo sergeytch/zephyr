@@ -1307,6 +1307,26 @@ static void cis_disabled_cb(void *param)
 				continue;
 			}
 
+			if (cis->established && cis->node_rx_terminate.rx.hdr.link) {
+				struct node_rx_pdu *node_terminate;
+
+				/* Enqueue the termination node only now that the flush has
+				 * passed all TX PDUs of the CIS to the TX ack path. The Host
+				 * may reclaim the buffers of the CIS when it receives the
+				 * Disconnection Complete event, so the completed packets of
+				 * these PDUs, and the release of the PDUs, must come first.
+				 * Finalize the teardown once the node has been processed.
+				 */
+				node_terminate = &cis->node_rx_terminate.rx;
+				node_terminate->hdr.handle = cis->lll.handle;
+				node_terminate->hdr.type = NODE_RX_TYPE_TERMINATE;
+				*((uint8_t *)node_terminate->pdu) = cis->terminate_reason;
+
+				ll_rx_put_sched(node_terminate->hdr.link, node_terminate);
+
+				continue;
+			}
+
 			conn = ll_conn_get(cis->lll.acl_handle);
 			LL_ASSERT_DBG(conn != NULL);
 
@@ -1357,19 +1377,7 @@ static void cis_disabled_cb(void *param)
 			DECLARE_MAYFLY_ARRAY(mfys, cis_tx_lll_flush,
 				CONFIG_BT_CTLR_CONN_ISO_GROUPS);
 
-			if (cis->established) {
-				struct node_rx_pdu *node_terminate;
-
-				/* Create and enqueue termination node. This shall prevent
-				 * further enqueuing of TX nodes for terminating CIS.
-				 */
-				node_terminate = &cis->node_rx_terminate.rx;
-				node_terminate->hdr.handle = cis->lll.handle;
-				node_terminate->hdr.type = NODE_RX_TYPE_TERMINATE;
-				*((uint8_t *)node_terminate->pdu) = cis->terminate_reason;
-
-				ll_rx_put_sched(node_terminate->hdr.link, node_terminate);
-			} else {
+			if (!cis->established) {
 				conn = ll_conn_get(cis->lll.acl_handle);
 				LL_ASSERT_DBG(conn != NULL);
 
